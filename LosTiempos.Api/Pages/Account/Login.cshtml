@@ -1,0 +1,190 @@
+﻿@page
+@model LosTiempos.Api.Pages.Account.Login
+@{
+    ViewData["Title"] = "Iniciar sesión";
+}
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Los Tiempos - Iniciar Sesión</title>
+    <link rel="stylesheet" href="/Css/style.css">
+</head>
+<body>
+
+    <!-- ===== HEADER ===== -->
+    <header class="header">
+        <div class="header__building">
+            <img src="/Images/logo 2.1.png" alt="" width="350" height="115">
+        </div>
+        <div class="header__logo">
+            <img src="/Images/logo 1 (1).png" alt="">
+        </div>
+        <div class="header__back">
+            <a href="https://los-tiempos.vercel.app/" class="btn-back">Volver atrás</a>
+        </div>
+    </header>
+
+    <!-- ===== BARRA DE NOTICIAS ===== -->
+    <div class="ticker-bar">
+        <div class="ticker-bar__text">
+            Los tiempos, señal en vivo - Artemis retorna, Trump y los convenios, Liga boliviana y las últimas posiciones en la tabla
+        </div>
+        <time class="ticker-bar__date" id="current-date"></time>
+    </div>
+
+
+    <!-- ===== CONTENIDO PRINCIPAL: LOGIN ===== -->
+    <main class="main-content">
+        <div class="login-card">
+            <h1>Iniciar Sesión</h1>
+            <p class="login-card__subtitle">Accede a tu cuenta</p>
+
+            <form method="post">
+                <input type="hidden" asp-for="ReturnUrl" />
+                <div asp-validation-summary="ModelOnly" class="field-validation-message"></div>
+                <div class="form-group">
+                    <label for="email">Correo Electrónico</label>
+                    <div class="input-wrapper">
+                        <input type="email" id="email" asp-for="Input.Email" placeholder="Ingresa tu correo electrónico">
+                        <span class="icon">✉</span>
+                    </div>
+                    <span asp-validation-for="Input.Email" class="field-validation-message"></span>
+                </div>
+
+                <div class="form-group">
+                    <label for="password">Contraseña</label>
+                    <div class="input-wrapper">
+                        <input type="password" id="password" placeholder="Crea una contraseña" asp-for="Input.Password">
+                        <span class="icon">🔒 👁</span>
+                    </div>
+                    <span asp-validation-for="Input.Password" class="field-validation-message"></span>
+                </div>
+
+                <button type="submit" class="btn-primary">Iniciar Sesión</button>
+            </form>
+
+            <div class="divider"><span>o regístrate con</span></div>
+
+            <div class="social-buttons">
+                <form method="post" asp-page-handler="ExternalLogin" asp-route-provider="Google">
+                    <input type="hidden" asp-for="ReturnUrl" />
+                    <button type="submit" class="btn-social google">Google</button>
+                </form>
+                <form method="post" asp-page-handler="ExternalLogin" asp-route-provider="Facebook">
+                    <input type="hidden" asp-for="ReturnUrl" />
+                    <button type="submit" class="btn-social facebook">Facebook</button>
+                </form>
+            </div>
+
+            <p class="signup-text">¿No tienes cuenta? <a href="#">Registrarse</a></p>
+        </div>
+    </main>
+    <!-- ===== FOOTER ===== -->
+    <footer class="footer" role="contentinfo">
+        <div class="footer__grid">
+            <div class="footer__column">
+                <h3>Los Tiempos</h3>
+                <ul>
+                    <li><a href="https://www.lostiempos.com/staff">Staff</a></li>
+                    <li><a href="https://www.lostiempos.com/contacto">Contactos</a></li>
+                </ul>
+            </div>
+            <div class="footer__column">
+                <h3>Click - Tu Mirada</h3>
+                <ul>
+                    <li><a href="https://www.lostiempos.com/doble-click/farandula">Farándula</a></li>
+                    <li><a href="https://www.lostiempos.com/doble-click/">Servicios</a></li>
+                    <li><a href="https://www.lostiempos.com/hemeroteca">Hemeroteca</a></li>
+                </ul>
+            </div>
+            <div class="footer__column">
+                <h3>Deportes</h3>
+                <ul>
+                    <li><a href="https://www.lostiempos.com/deportes/entretiempo">Entretiempo</a></li>
+                    <li><a href="https://www.lostiempos.com/deportes/futbol">Fútbol</a></li>
+                    <li><a href="https://www.lostiempos.com/deportes/futbol-int">Fútbol Int.</a></li>
+                </ul>
+            </div>
+            <div class="footer__column">
+                <h3>Doble Click</h3>
+                <ul>
+                    <li><a href="https://www.lostiempos.com/doble-click/cultura">Cultura</a></li>
+                    <li><a href="https://www.lostiempos.com/doble-click/cine">Cine</a></li>
+                    <li><a href="https://www.lostiempos.com/doble-click/conectados">Conectados</a></li>
+                </ul>
+            </div>
+            <div class="footer__column">
+                <h3>Oh!</h3>
+                <ul>
+                    <li><a href="https://www.lostiempos.com/oh/paparazzi">Paparazzi</a></li>
+                    <li><a href="https://www.lostiempos.com/oh/tendencias">Tendencias</a></li>
+                </ul>
+            </div>
+            <div class="footer__column">
+                <h3>Décimos Oh!</h3>
+                <ul>
+                    <li><a href="https://www.lostiempos.com/oh/tendencias">Tendencias</a></li>
+                    <li><a href="https://www.lostiempos.com/tendencias/interesante">Interesante</a></li>
+                    <li><a href="https://www.lostiempos.com/tendencias/ciencia">Ciencia</a></li>
+                    <li><a href="https://www.lostiempos.com/tendencias/cocina">Cocina</a></li>
+                </ul>
+            </div>
+            <div class="footer__column">
+                <h3>Actualidad</h3>
+                <ul>
+                    <li><a href="https://www.lostiempos.com/actualidad/mundo">Mundo</a></li>
+                    <li><a href="https://www.lostiempos.com/actualidad/opinion">Editorial</a></li>
+                    <li><a href="https://www.lostiempos.com/actualidad/opinion">Puntos de Vista</a></li>
+                </ul>
+            </div>
+            <div class="footer__social">
+                <a href="https://www.facebook.com/share/g/1Egfqkot6Z/" aria-label="Facebook">f</a>
+                <a href="https://x.com/lostiemposbol" aria-label="Twitter">𝕏</a>
+                <a href="https://www.instagram.com/lostiemposbol/" aria-label="Instagram">◎</a>
+                <a href="https://www.youtube.com/lostiemposbol" aria-label="YouTube">▶</a>
+                <a href="https://www.tiktok.com/lostiemposbol" aria-label="TikTok">♪</a>
+                <a href="https://www.linkedin.com/company/lostiemposbol/" aria-label="LinkedIn">in</a>
+            </div>
+        </div>
+        <div class="footer__bottom">
+            <span>Copyright © 2026 Editorial Canelas</span>
+        </div>
+    </footer>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const loginForm = document.querySelector('.login-card form');
+            const submitBtn = document.querySelector('.btn-primary');
+
+            if (loginForm && submitBtn) {
+                loginForm.addEventListener('submit', () => {
+                    if (window.jQuery && $(loginForm).valid && !$(loginForm).valid()) {
+                        return;
+                    }
+
+                    submitBtn.disabled = true;
+                    submitBtn.innerText = 'Verificando...';
+                    submitBtn.style.opacity = '0.7';
+                    submitBtn.style.cursor = 'not-allowed';
+                });
+            }
+
+            const dateElement = document.getElementById('current-date');
+            if (dateElement) {
+                const parts = new Intl.DateTimeFormat('es-BO', {
+                    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+                }).formatToParts(new Date());
+                const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+                const capitalize = value => value.charAt(0).toLocaleUpperCase('es-BO') + value.slice(1);
+                dateElement.textContent = `${capitalize(values.weekday)} ${values.day} de ${capitalize(values.month)} de ${values.year}`;
+            }
+        });
+    </script>
+</body>
+</html>
+
+
+
