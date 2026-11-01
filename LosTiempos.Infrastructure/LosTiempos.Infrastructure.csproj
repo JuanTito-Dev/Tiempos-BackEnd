@@ -23,7 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\LosTiempos.Core\LosTiempos.Application.csproj" />
+    <ProjectReference Include="..\LosTiempos.Application\LosTiempos.Application.csproj" />
     <ProjectReference Include="..\LosTiempos.Domain\LosTiempos.Domain.csproj" />
   </ItemGroup>
 

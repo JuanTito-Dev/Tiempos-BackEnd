@@ -1,0 +1,17 @@
+# Configuración local con posibles secretos
+**/appsettings.Development.json
+**/appsettings.Production.json
+
+# Archivos de secretos locales
+**/secrets.json
+**/.env
+**/.env.*
+
+# Archivos generados por .NET
+**/bin/
+**/obj/
+
+# Visual Studio
+.vs/
+*.user
+*.suo

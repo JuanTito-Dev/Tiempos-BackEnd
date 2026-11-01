@@ -5,11 +5,11 @@ VisualStudioVersion = 17.14.37531.7
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LosTiempos.Api", "LosTiempos.Api\LosTiempos.Api.csproj", "{F47396AA-6574-4300-AA73-702427FB7930}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LosTiempos.Application", "LosTiempos.Core\LosTiempos.Application.csproj", "{735DC227-D957-45A4-A9E9-B87B53FFF2C9}"
-EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LosTiempos.Domain", "LosTiempos.Domain\LosTiempos.Domain.csproj", "{27B61D5B-D290-447E-B171-44A314ACE37C}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LosTiempos.Infrastructure", "LosTiempos.Infrastructure\LosTiempos.Infrastructure.csproj", "{B473A869-4450-439B-9AEA-8157A3362F16}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LosTiempos.Application", "LosTiempos.Application\LosTiempos.Application.csproj", "{8F9B1588-095C-984E-4B8B-233EF7B99F93}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -21,10 +21,6 @@ Global
 		{F47396AA-6574-4300-AA73-702427FB7930}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{F47396AA-6574-4300-AA73-702427FB7930}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{F47396AA-6574-4300-AA73-702427FB7930}.Release|Any CPU.Build.0 = Release|Any CPU
-		{735DC227-D957-45A4-A9E9-B87B53FFF2C9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{735DC227-D957-45A4-A9E9-B87B53FFF2C9}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{735DC227-D957-45A4-A9E9-B87B53FFF2C9}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{735DC227-D957-45A4-A9E9-B87B53FFF2C9}.Release|Any CPU.Build.0 = Release|Any CPU
 		{27B61D5B-D290-447E-B171-44A314ACE37C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{27B61D5B-D290-447E-B171-44A314ACE37C}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{27B61D5B-D290-447E-B171-44A314ACE37C}.Release|Any CPU.ActiveCfg = Release|Any CPU
@@ -33,6 +29,10 @@ Global
 		{B473A869-4450-439B-9AEA-8157A3362F16}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B473A869-4450-439B-9AEA-8157A3362F16}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{B473A869-4450-439B-9AEA-8157A3362F16}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8F9B1588-095C-984E-4B8B-233EF7B99F93}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8F9B1588-095C-984E-4B8B-233EF7B99F93}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8F9B1588-095C-984E-4B8B-233EF7B99F93}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8F9B1588-095C-984E-4B8B-233EF7B99F93}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
