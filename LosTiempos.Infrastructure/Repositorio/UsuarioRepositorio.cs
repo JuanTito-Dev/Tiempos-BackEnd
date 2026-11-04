@@ -107,6 +107,12 @@ namespace LosTiempos.Infrastructure.Repositorio
             return usuario;
         }
 
+        public async Task<bool> UserExist(string email)
+        {
+            var user = await _usuarios.FindByEmailAsync(email);
+
+            return user != null;
+        }
         public async Task SaveAsync()
         {
             await _db.SaveChangesAsync();

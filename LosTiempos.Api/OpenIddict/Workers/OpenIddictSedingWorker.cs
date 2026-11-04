@@ -1,4 +1,7 @@
-﻿using LosTiempos.Domain.TiposDatos;
+﻿using LosTiempos.Application.Dtos.Users;
+using LosTiempos.Application.IRepositorio;
+using LosTiempos.Domain.Entidades.Identity;
+using LosTiempos.Domain.TiposDatos;
 using Microsoft.AspNetCore.Identity;
 using OpenIddict.Abstractions;
 using OpenIddict.Core;
@@ -21,6 +24,8 @@ public class OpenIddictSedingWorker : IHostedService
         var applicationManager = scope.ServiceProvider
             .GetRequiredService<IOpenIddictApplicationManager>();
 
+        var _usuarios = scope.ServiceProvider.GetRequiredService<IUsuarioRepositorio>();
+
         var role = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
 
         // Lee la URL del frontend según el entorno actual (dev/prod)
@@ -30,11 +35,11 @@ public class OpenIddictSedingWorker : IHostedService
         var frontendUrl = _configuration["Frontend:BaseUrl"]
             ?? throw new InvalidOperationException("Falta configurar Frontend:BaseUrl");
 
-        if (await applicationManager.FindByClientIdAsync("react-client1") is null)
+        if (await applicationManager.FindByClientIdAsync("react-client") is null)
         {
             await applicationManager.CreateAsync(new OpenIddictApplicationDescriptor
             {
-                ClientId = "react-client1",
+                ClientId = "react-client",
                 ClientType = ClientTypes.Public,
                 DisplayName = "React SPA - Los Tiempos",
 
@@ -72,6 +77,23 @@ public class OpenIddictSedingWorker : IHostedService
             {
                 await role.CreateAsync(new IdentityRole<Guid>(item));
             }
+        }
+
+        if(!await _usuarios.UserExist("admin@gmail.com"))
+        {
+            var adminUser = new CreateUsersDto
+            {
+                Nombre = "Admin",
+                Apellido = "Tiempos",
+                NombreUsuario = "admin",
+                Email = "admin@gmail.com",
+                Password = "Admin123#",
+                PasswordConfir = "Admin123#"
+            };
+
+            await _usuarios.Registrar(adminUser, RolesType.Admin);
+
+            await _usuarios.SaveAsync();
         }
     }
 
