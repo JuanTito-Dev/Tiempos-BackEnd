@@ -16,7 +16,7 @@ namespace LosTiempos.Api.Controllers
     public class ReelController(IReelRepositorio _db, IServiceCrearReel _reel) : ControllerBase
     {
         [HttpPost]
-        //[Authorize(Roles = RolesType.Admin)]
+        [Authorize(Roles = RolesType.Admin)]
         public async Task<IActionResult> Add(ReelCrearDto datos)
         {
             await _reel.CrearReel(datos.Url);
@@ -41,7 +41,7 @@ namespace LosTiempos.Api.Controllers
         }
 
         [HttpGet("All")]
-        //[Authorize(Roles = RolesType.Admin)]
+        [Authorize(Roles = RolesType.Admin)]
         public async Task<PagedResult<ReelGetAdminDto>> GetAdmin([FromQuery] PaginacionParametros datos)
         {
             return await _db.ObtenerPaginado(
@@ -57,7 +57,7 @@ namespace LosTiempos.Api.Controllers
         }
 
         [HttpDelete("{id:int}")]
-        //[Authorize(Roles = RolesType.Admin)]
+        [Authorize(Roles = RolesType.Admin)]
         public async Task<IActionResult> Delete(int id)
         {
             await _db.Delete(id);

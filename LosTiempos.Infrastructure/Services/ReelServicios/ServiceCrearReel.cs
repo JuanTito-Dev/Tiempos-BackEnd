@@ -22,27 +22,36 @@ namespace LosTiempos.Infrastructure.Services.ReelServicios
             if (string.IsNullOrWhiteSpace(link))
                 throw new InvalidTiktokUrlException("La URL del video es obligatoria.");
 
-            // 1. Extraer ID numérico
             var videoId = ExtraerTiktokVideoId(link);
-            if (string.IsNullOrEmpty(videoId))
-                throw new InvalidTiktokUrlException("Solo se permiten enlaces de videos de la cuenta @lostiemposbol en TikTok.");
 
-            // 2. Consultar oEmbed de TikTok
-            var oembedEndpoint = $"https://www.tiktok.com/oembed?url={Uri.EscapeDataString(link)}";
+            if (string.IsNullOrEmpty(videoId))
+                throw new InvalidTiktokUrlException(
+                    "Solo se permiten enlaces de videos de la cuenta @lostiemposbol en TikTok.");
+
+            var titulo = string.Empty;
+            var portadaUrl = string.Empty;
+
+            var oembedEndpoint =
+                $"https://www.tiktok.com/oembed?url={Uri.EscapeDataString(link)}";
+
             var response = await _httpClient.GetAsync(oembedEndpoint);
 
-            if (!response.IsSuccessStatusCode)
-                throw new TiktokOEmbedException();
+            if (response.IsSuccessStatusCode)
+            {
+                var tiktokData =
+                    await response.Content.ReadFromJsonAsync<TikTokOEmbedResponse>();
 
-            var tiktokData = await response.Content.ReadFromJsonAsync<TikTokOEmbedResponse>();
-            if (tiktokData == null || string.IsNullOrEmpty(tiktokData.ThumbnailUrl))
-                throw new TiktokOEmbedException("La respuesta de TikTok no contiene una portada válida.");
+                if (tiktokData != null)
+                {
+                    titulo = tiktokData.Title ?? string.Empty;
+                    portadaUrl = tiktokData.ThumbnailUrl ?? string.Empty;
+                }
+            }
 
-            // 3. Crear entidad y persistir en BD
             var reel = new Reel(
                 link: link,
-                Titulo: tiktokData.Title,
-                PortadaUrl: tiktokData.ThumbnailUrl,
+                Titulo: titulo,
+                PortadaUrl: portadaUrl,
                 TiktokVideoId: videoId
             );
 
