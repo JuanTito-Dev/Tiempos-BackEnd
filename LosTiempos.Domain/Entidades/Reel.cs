@@ -9,20 +9,11 @@ namespace LosTiempos.Domain.Entidades
 {
     public class Reel : BaseEntidad
     {
-        public string Link { get; private set; } = string.Empty;
+        public string CodigoHtml { get; private set; } = string.Empty;
 
-        public string Titulo { get; private set; } = string.Empty;
-
-        public string PortadaUrl { get; private set; } = string.Empty;
-
-        public string TiktokVideoId { get; private set; } = string.Empty;
-
-        public Reel(string link, string Titulo, string PortadaUrl, string TiktokVideoId)
+        public Reel(string CodigoHtml)
         {
-            Link = link;
-            this.Titulo = Titulo;
-            this.PortadaUrl = PortadaUrl;
-            this.TiktokVideoId = TiktokVideoId;
+            this.CodigoHtml = CodigoHtml;   
         }
 
         public Reel()

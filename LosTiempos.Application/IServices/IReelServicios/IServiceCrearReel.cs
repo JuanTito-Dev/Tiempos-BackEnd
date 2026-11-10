@@ -8,6 +8,6 @@ namespace LosTiempos.Application.IServices.IReelServicios
 {
     public interface IServiceCrearReel
     {
-        Task CrearReel(string link);
+        Task CrearReel(string embedCode);
     }
 }

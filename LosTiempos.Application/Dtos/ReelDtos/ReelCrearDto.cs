@@ -9,8 +9,7 @@ namespace LosTiempos.Application.Dtos.NoticiaFtos
 {
     public class ReelCrearDto
     {
-        [Required(ErrorMessage = "La URL es obligatoria.")]
-        [RegularExpression(@"^https?://[^\s/$.?#].[^\s]*$", ErrorMessage = "Debe ser una URL web válida que comience con http o https.")]
+        [Required(ErrorMessage = "El embed es obligatorio.")]
         public required string Url {  get; set; } 
     }
 }

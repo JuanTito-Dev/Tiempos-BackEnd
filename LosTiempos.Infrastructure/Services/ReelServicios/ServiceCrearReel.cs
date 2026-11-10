@@ -15,84 +15,46 @@ using static System.Runtime.InteropServices.JavaScript.JSType;
 
 namespace LosTiempos.Infrastructure.Services.ReelServicios
 {
-    public class ServiceCrearReel(IReelRepositorio _db, HttpClient _httpClient) : IServiceCrearReel
+    public class ServiceCrearReel(IReelRepositorio _db) : IServiceCrearReel
     {
-        public async Task CrearReel(string link)
+        public async Task CrearReel(string embedCode)
         {
-            if (string.IsNullOrWhiteSpace(link))
-                throw new InvalidTiktokUrlException("La URL del video es obligatoria.");
+            if (string.IsNullOrWhiteSpace(embedCode))
+                throw new InvalidTiktokUrlException("El código embebido es obligatorio.");
 
-            var videoId = ExtraerTiktokVideoId(link);
-
-            if (string.IsNullOrEmpty(videoId))
+            if (!EsEmbedTiktokValido(embedCode))
                 throw new InvalidTiktokUrlException(
-                    "Solo se permiten enlaces de videos de la cuenta @lostiemposbol en TikTok.");
-
-            var titulo = string.Empty;
-            var portadaUrl = string.Empty;
-
-            var oembedEndpoint =
-                $"https://www.tiktok.com/oembed?url={Uri.EscapeDataString(link)}";
-
-            var response = await _httpClient.GetAsync(oembedEndpoint);
-
-            if (response.IsSuccessStatusCode)
-            {
-                var tiktokData =
-                    await response.Content.ReadFromJsonAsync<TikTokOEmbedResponse>();
-
-                if (tiktokData != null)
-                {
-                    titulo = tiktokData.Title ?? string.Empty;
-                    portadaUrl = tiktokData.ThumbnailUrl ?? string.Empty;
-                }
-            }
+                    "El código embebido no corresponde a un reproductor válido de TikTok.");
 
             var reel = new Reel(
-                link: link,
-                Titulo: titulo,
-                PortadaUrl: portadaUrl,
-                TiktokVideoId: videoId
+                CodigoHtml: embedCode
             );
 
             await _db.Crear(reel);
             await _db.SaveAll();
         }
 
-        // DTO interno para mapear la respuesta json de TikTok
-        internal class TikTokOEmbedResponse
+        private static bool EsEmbedTiktokValido(string embedCode)
         {
-            [JsonPropertyName("title")]
-            public string Title { get; set; } = string.Empty;
+            var match = Regex.Match(
+                embedCode,
+                @"<iframe\b[^>]*\bsrc\s*=\s*[""']([^""']+)[""']",
+                RegexOptions.IgnoreCase
+            );
 
-            [JsonPropertyName("thumbnail_url")]
-            public string ThumbnailUrl { get; set; } = string.Empty;
+            if (!match.Success)
+                return false;
+
+            if (!Uri.TryCreate(match.Groups[1].Value, UriKind.Absolute, out var uri))
+                return false;
+
+            return uri.Scheme == Uri.UriSchemeHttps
+                && uri.Host.Equals("www.tiktok.com", StringComparison.OrdinalIgnoreCase)
+                && Regex.IsMatch(
+                    uri.AbsolutePath,
+                    @"^/player/v1/\d+$",
+                    RegexOptions.IgnoreCase
+                );
         }
-
-        #region Helpers
-        private static string ExtraerTiktokVideoId(string url)
-        {
-            if (!Uri.TryCreate(url, UriKind.Absolute, out var videoUri)
-                || (videoUri.Scheme != Uri.UriSchemeHttps && videoUri.Scheme != Uri.UriSchemeHttp)
-                || !(videoUri.IdnHost.Equals("www.tiktok.com", StringComparison.OrdinalIgnoreCase)
-                    || videoUri.IdnHost.Equals("tiktok.com", StringComparison.OrdinalIgnoreCase)))
-            {
-                return string.Empty;
-            }
-
-            var pathSegments = videoUri.AbsolutePath
-                .Split('/', StringSplitOptions.RemoveEmptyEntries);
-
-            if (pathSegments.Length != 3
-                || !pathSegments[0].Equals("@lostiemposbol", StringComparison.OrdinalIgnoreCase)
-                || !pathSegments[1].Equals("video", StringComparison.OrdinalIgnoreCase)
-                || !Regex.IsMatch(pathSegments[2], @"^\d+$"))
-            {
-                return string.Empty;
-            }
-
-            return pathSegments[2];
-        }
-        #endregion
     }
 }

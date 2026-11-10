@@ -194,19 +194,7 @@ namespace LosTiempos.Infrastructure.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("id"));
 
-                    b.Property<string>("Link")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("PortadaUrl")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("TiktokVideoId")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("Titulo")
+                    b.Property<string>("CodigoHtml")
                         .IsRequired()
                         .HasColumnType("text");
 

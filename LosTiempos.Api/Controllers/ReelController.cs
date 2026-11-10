@@ -16,7 +16,7 @@ namespace LosTiempos.Api.Controllers
     public class ReelController(IReelRepositorio _db, IServiceCrearReel _reel) : ControllerBase
     {
         [HttpPost]
-        [Authorize(Roles = RolesType.Admin)]
+        //[Authorize(Roles = RolesType.Admin)]
         public async Task<IActionResult> Add(ReelCrearDto datos)
         {
             await _reel.CrearReel(datos.Url);
@@ -31,10 +31,7 @@ namespace LosTiempos.Api.Controllers
                 datos,
                 r => new ReelGetDto
                 {
-                    Link = r.Link,
-                    Titulo = r.Titulo,
-                    PortadaUrl = r.PortadaUrl,
-                    TiktokVideoId = r.TiktokVideoId
+                    Html = r.CodigoHtml
                 },
                 orden: q => q.OrderBy(x => x.id)
                 );
@@ -49,10 +46,9 @@ namespace LosTiempos.Api.Controllers
                 r => new ReelGetAdminDto
                 {
                     Id = r.id,
-                    Link = r.Link,
-                    PortadaUrl = r.PortadaUrl,
-                    TiktokVideoId = r.TiktokVideoId
-                }
+                    Html = r.CodigoHtml
+                },
+                orden: q => q.OrderBy(x => x.id)
                 );
         }
 

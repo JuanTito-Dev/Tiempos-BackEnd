@@ -14,13 +14,7 @@ namespace LosTiempos.Infrastructure.Data.ConfigDataBase
     {
         public void Configure(EntityTypeBuilder<Reel> builder)
         {
-            builder.Property(x => x.Link).IsRequired();
-
-            builder.Property(X => X.Titulo).IsRequired();
-
-            builder.Property(X => X.PortadaUrl).IsRequired();
-
-            builder.Property(x => x.TiktokVideoId).IsRequired();
+            builder.Property(x => x.CodigoHtml).IsRequired();
         }
     }
 }

@@ -8,12 +8,6 @@ namespace LosTiempos.Application.Dtos.ReelDtos
 {
     public class ReelGetDto
     {
-        public string Link { get; set; } = string.Empty;
-
-        public string Titulo { get;  set; } = string.Empty;
-
-        public string PortadaUrl { get;  set; } = string.Empty;
-
-        public string TiktokVideoId { get;  set; } = string.Empty;
+        public string Html { get; set; } = string.Empty;
     }
 }
