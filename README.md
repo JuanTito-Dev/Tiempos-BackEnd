@@ -19,6 +19,7 @@ API REST + tiempo real para la plataforma **Los Tiempos**: noticias, reels de Ti
    - 4.5 [Login con Facebook](#45-login-con-facebook-authenticationfacebook)
    - 4.6 [Frontend y CORS](#46-frontend-y-cors)
 5. [Dónde guardar las claves](#5-dónde-guardar-las-claves)
+   - 5.3 [Configuración del comportamiento (Identity, cookies, OpenIddict, seed, chat…)](#53-configuración-del-comportamiento)
 6. [Base de datos: migraciones y `database update`](#6-base-de-datos-migraciones-y-database-update)
 7. [Ejecutar en local (sin Docker)](#7-ejecutar-en-local-sin-docker)
 8. [Ejecutar con Docker](#8-ejecutar-con-docker)
@@ -91,7 +92,11 @@ dotnet tool update --global dotnet-ef --version 9.*
 
 ## 3. Configuración: qué claves necesitas
 
-Toda la configuración se lee de `LosTiempos.Api/appsettings.json` (o de user-secrets / variables de entorno, ver [sección 5](#5-dónde-guardar-las-claves)). Esta es la estructura **completa** con valores de ejemplo:
+Toda la configuración se lee de `LosTiempos.Api/appsettings.json` (o de user-secrets / variables de entorno, ver [sección 5](#5-dónde-guardar-las-claves)). El archivo acepta comentarios `//` y **cada opción está explicada dentro del propio archivo**.
+
+Esta sección muestra las **claves y credenciales** que debes conseguir. Las opciones de comportamiento (reglas de contraseña, cookies, duración de tokens, chat, etc.) se explican en la [sección 5.3](#53-configuración-del-comportamiento).
+
+Claves con valores de ejemplo:
 
 ```json
 {
@@ -110,8 +115,26 @@ Toda la configuración se lee de `LosTiempos.Api/appsettings.json` (o de user-se
     "RefreshToken": "1//XXXXXXXX",
     "ApllicationName": "Live-Streaming-Tiempos"
   },
-  "Frontend": {
-    "BaseUrl": "https://tu-frontend.vercel.app"
+  "OpenIddict": {
+    "Clients": [
+      {
+        "ClientId": "react-client",
+        "DisplayName": "React SPA - Los Tiempos",
+        "RedirectUris": [ "https://tu-frontend.vercel.app/auth/callback" ],
+        "PostLogoutRedirectUris": [ "https://tu-frontend.vercel.app/" ],
+        "Scopes": [ "email", "profile", "users:read", "users:write" ]
+      }
+    ]
+  },
+  "Seed": {
+    "Admin": {
+      "Enabled": true,
+      "Nombre": "Admin",
+      "Apellido": "Tiempos",
+      "NombreUsuario": "admin",
+      "Email": "admin@tu-dominio.com",
+      "Password": "UnaContraseñaSegura#2026"
+    }
   },
   "Authentication": {
     "Google": {
@@ -130,7 +153,8 @@ Toda la configuración se lee de `LosTiempos.Api/appsettings.json` (o de user-se
 | Clave | Obligatoria | Qué es | Cómo obtenerla |
 |---|---|---|---|
 | `ConnectionStrings:DataBaseConnection` | ✅ | Cadena de conexión a PostgreSQL | [4.1](#41-base-de-datos-postgresql) |
-| `Frontend:BaseUrl` | ✅ (la app no arranca sin ella) | URL del frontend React; se usa para el redirect OAuth `{BaseUrl}/auth/callback` | [4.6](#46-frontend-y-cors) |
+| `OpenIddict:Clients` | ✅ | Frontends autorizados a iniciar sesión y sus URLs de retorno | [4.6](#46-frontend-y-cors) |
+| `Seed:Admin` | ✅ (la primera vez) | Credenciales del primer administrador | [5.3.4](#534-seed--datos-iniciales) |
 | `Cors:Origin` | ✅ | Orígenes autorizados a llamar a la API con cookies | [4.6](#46-frontend-y-cors) |
 | `Authentication:Google:ClientId` / `ClientSecret` | Para login con Google | Credenciales OAuth de Google | [4.3](#43-login-con-google-authenticationgoogle) |
 | `Authentication:Facebook:AppId` / `AppSecret` | Para login con Facebook | Credenciales de la app de Meta | [4.5](#45-login-con-facebook-authenticationfacebook) |
@@ -301,13 +325,23 @@ La API crea transmisiones en **un canal de YouTube fijo** (el del cliente). Para
 
 ### 4.6 Frontend y CORS
 
-- **`Frontend:BaseUrl`**: URL pública del frontend React, **sin `/` al final**. Ejemplo: `https://tu-frontend.vercel.app`.
-  Al arrancar, la API registra el cliente OAuth `react-client` con:
-  - Redirect URI: `{BaseUrl}/auth/callback`
-  - Post-logout URI: `{BaseUrl}/`
+- **`OpenIddict:Clients`**: lista de frontends que pueden iniciar sesión. Para cada uno indica:
+  - `ClientId`: el `client_id` que envía el frontend (actualmente `react-client`).
+  - `RedirectUris`: a dónde vuelve el usuario tras el login. El frontend usa `{URL-del-frontend}/auth/callback`.
+  - `PostLogoutRedirectUris`: a dónde vuelve tras cerrar sesión.
+  - Puedes poner varias URLs, por ejemplo la local y la de producción:
+
+    ```jsonc
+    "RedirectUris": [
+      "http://localhost:8081/auth/callback",
+      "https://tu-frontend.vercel.app/auth/callback"
+    ]
+    ```
+
+  Los clientes se **crean o actualizan automáticamente en cada arranque**: basta con cambiar el JSON y reiniciar la API.
 - **`Cors:Origin`**: lista de orígenes (frontend local y de producción) autorizados a llamar a la API con cookies. Sin `/` al final.
 
-> ⚠️ El cliente `react-client` **solo se crea si no existe**. Si cambias `Frontend:BaseUrl` después del primer arranque, el cambio no se aplica solo: borra la fila de `react-client` de la tabla `OpenIddictApplications` y reinicia la API para que se vuelva a crear.
+> ℹ️ La antigua clave `Frontend:BaseUrl` ya no se usa; fue reemplazada por `OpenIddict:Clients`.
 
 ---
 
@@ -323,7 +357,8 @@ El proyecto ya tiene un `UserSecretsId`. Desde la raíz del repositorio:
 cd LosTiempos.Api
 
 dotnet user-secrets set "ConnectionStrings:DataBaseConnection" "Host=...;Port=5432;Database=postgres;Username=...;Password=...;SSL Mode=Require;Trust Server Certificate=true"
-dotnet user-secrets set "Frontend:BaseUrl" "http://localhost:8081"
+dotnet user-secrets set "Seed:Admin:Email" "admin@tu-dominio.com"
+dotnet user-secrets set "Seed:Admin:Password" "UnaContraseñaSegura#2026"
 dotnet user-secrets set "Authentication:Google:ClientId" "XXXX.apps.googleusercontent.com"
 dotnet user-secrets set "Authentication:Google:ClientSecret" "GOCSPX-XXXX"
 dotnet user-secrets set "Authentication:Facebook:AppId" "000000000000000"
@@ -347,7 +382,11 @@ ASP.NET Core traduce `:` por **doble guion bajo** `__`. Los arreglos usan índic
 | Clave en JSON | Variable de entorno |
 |---|---|
 | `ConnectionStrings:DataBaseConnection` | `ConnectionStrings__DataBaseConnection` |
-| `Frontend:BaseUrl` | `Frontend__BaseUrl` |
+| `OpenIddict:Clients[0]:RedirectUris[0]` | `OpenIddict__Clients__0__RedirectUris__0` |
+| `Seed:Admin:Email` | `Seed__Admin__Email` |
+| `Seed:Admin:Password` | `Seed__Admin__Password` |
+| `Identity:Password:RequiredLength` | `Identity__Password__RequiredLength` |
+| `Cookies:AccessToken:HttpOnly` | `Cookies__AccessToken__HttpOnly` |
 | `Cors:Origin[0]` | `Cors__Origin__0` |
 | `Authentication:Google:ClientId` | `Authentication__Google__ClientId` |
 | `Authentication:Google:ClientSecret` | `Authentication__Google__ClientSecret` |
@@ -363,7 +402,11 @@ Plantilla de archivo `.env` (créalo en la raíz del repo; ya está ignorado por
 ```dotenv
 ASPNETCORE_ENVIRONMENT=Production
 ConnectionStrings__DataBaseConnection=Host=...;Port=5432;Database=postgres;Username=...;Password=...;SSL Mode=Require;Trust Server Certificate=true
-Frontend__BaseUrl=https://tu-frontend.vercel.app
+OpenIddict__Clients__0__ClientId=react-client
+OpenIddict__Clients__0__RedirectUris__0=https://tu-frontend.vercel.app/auth/callback
+OpenIddict__Clients__0__PostLogoutRedirectUris__0=https://tu-frontend.vercel.app/
+Seed__Admin__Email=admin@tu-dominio.com
+Seed__Admin__Password=UnaContraseñaSegura#2026
 Cors__Origin__0=http://localhost:8081
 Cors__Origin__1=https://tu-frontend.vercel.app
 Authentication__Google__ClientId=XXXX.apps.googleusercontent.com
@@ -375,6 +418,156 @@ YouTubeKeys__Secret_Client=GOCSPX-XXXX
 YouTubeKeys__RefreshToken=1//XXXX
 YouTubeKeys__ApllicationName=Live-Streaming-Tiempos
 ```
+
+---
+
+### 5.3 Configuración del comportamiento
+
+Además de las claves, `appsettings.json` controla cómo se comporta la API. **Todas estas opciones tienen un valor por defecto**: si borras una clave, se usa el valor de la columna "Defecto". Cada opción está comentada dentro del archivo.
+
+#### 5.3.1 `Identity` — contraseñas, usuarios y bloqueo
+
+```jsonc
+"Identity": {
+  "Password": {
+    "RequiredLength": 5,
+    "RequiredUniqueChars": 1,
+    "RequireDigit": false,
+    "RequireLowercase": false,
+    "RequireUppercase": false,
+    "RequireNonAlphanumeric": false
+  },
+  "User": {
+    "RequireUniqueEmail": true,
+    "AllowedUserNameCharacters": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._@+"
+  },
+  "SignIn": { "RequireConfirmedEmail": false },
+  "Lockout": { "Enabled": false, "MaxFailedAccessAttempts": 5, "DurationMinutes": 5 }
+}
+```
+
+| Opción | Defecto | Qué hace |
+|---|---|---|
+| `Password:RequiredLength` | `5` | Cantidad mínima de caracteres de la contraseña. |
+| `Password:RequiredUniqueChars` | `1` | Cantidad mínima de caracteres **distintos** (`"aaaaa"` tiene 1). |
+| `Password:RequireDigit` | `false` | Exige al menos un número. |
+| `Password:RequireLowercase` | `false` | Exige al menos una minúscula. |
+| `Password:RequireUppercase` | `false` | Exige al menos una mayúscula. |
+| `Password:RequireNonAlphanumeric` | `false` | Exige al menos un símbolo (`# @ ! $`…). |
+| `User:RequireUniqueEmail` | `true` | No permite dos cuentas con el mismo correo. |
+| `User:AllowedUserNameCharacters` | letras, números y `-._@+` | Caracteres permitidos en el nombre de usuario. `""` = cualquiera. |
+| `SignIn:RequireConfirmedEmail` | `false` | Exige correo confirmado. **Déjalo en `false`**: aún no hay flujo de confirmación de correo. |
+| `Lockout:Enabled` | `false` | Bloquea la cuenta temporalmente tras varios intentos fallidos de contraseña. |
+| `Lockout:MaxFailedAccessAttempts` | `5` | Intentos fallidos permitidos antes del bloqueo. |
+| `Lockout:DurationMinutes` | `5` | Minutos que dura el bloqueo. |
+
+> **Recomendación para producción:** `RequiredLength` 8 o más y `RequireDigit`, `RequireLowercase`, `RequireUppercase` en `true`, con `Lockout:Enabled` en `true`.
+>
+> Las reglas nuevas se aplican al **registrar** usuarios o **cambiar** la contraseña. Las contraseñas existentes siguen funcionando.
+
+#### 5.3.2 `Cookies` — cookies de autenticación
+
+Hay cuatro cookies y cada una tiene las mismas opciones:
+
+| Cookie | Para qué sirve |
+|---|---|
+| `AccessToken` | Guarda el access token que usa el frontend para llamar a la API. |
+| `RefreshToken` | Guarda el refresh token para renovar la sesión (`/api/auth/refresh`). |
+| `Login` | Sesión de la página de login de la API (`/Account/Login`). |
+| `External` | Cookie temporal durante el login con Google o Facebook. |
+
+| Opción | Defecto | Qué hace |
+|---|---|---|
+| `HttpOnly` | `true` | `true` = JavaScript **no** puede leer la cookie (protege contra XSS). `false` = el frontend puede leerla con `document.cookie`. |
+| `Secure` | `true` | `true` = la cookie solo viaja por HTTPS. |
+| `SameSite` | `None` (`Lax` en External) | `None` = se envía aunque el frontend esté en otro dominio (necesario si frontend y API están en dominios distintos). `Lax` / `Strict` = más restrictivo. |
+| `Path` | `/` (`/api/auth` en RefreshToken) | Ruta de la API a la que se envía la cookie. |
+| `Domain` | `""` | Dominio de la cookie. Vacío = el dominio de la API. Ej.: `.midominio.com` para compartirla entre subdominios. |
+| `ExpirationDays` | `14` (solo `Login`) | Días que dura la sesión en la página de login. |
+
+> ⚠️ Los navegadores **rechazan** una cookie con `SameSite: "None"` si `Secure` es `false`. Si desactivas `Secure` (por ejemplo, para pruebas por HTTP), cambia `SameSite` a `Lax`.
+>
+> La duración de las cookies `AccessToken` y `RefreshToken` se toma de `OpenIddict` (abajo), para que la cookie y el token venzan al mismo tiempo.
+
+#### 5.3.3 `OpenIddict` — tokens y clientes
+
+| Opción | Defecto | Qué hace |
+|---|---|---|
+| `AccessTokenLifetimeMinutes` | `60` | Duración del access token (y de su cookie). |
+| `RefreshTokenLifetimeDays` | `14` | Duración del refresh token (y de su cookie). Pasado este tiempo sin usar la app, el usuario debe volver a iniciar sesión. |
+| `AuthorizationCodeLifetimeMinutes` | `5` | Tiempo que tiene el frontend para canjear el código de login. |
+| `RequireHttps` | `true` | `true` = el login solo acepta HTTPS (producción). `false` = también acepta HTTP; úsalo **solo en pruebas**, por ejemplo en un servidor sin dominio o detrás de un proxy que reenvía por HTTP. Si el login falla con `ID2083`, ponlo en `false`. |
+| `Clients` | — | Frontends autorizados (ver [4.6](#46-frontend-y-cors)). Se crean o actualizan en cada arranque. |
+
+Campos de cada cliente:
+
+| Campo | Qué es |
+|---|---|
+| `ClientId` | Identificador que envía el frontend como `client_id`. |
+| `DisplayName` | Nombre descriptivo. |
+| `RedirectUris` | URLs a las que se permite volver tras el login. Deben coincidir **exactamente** con la que envía el frontend. |
+| `PostLogoutRedirectUris` | URLs a las que se permite volver tras cerrar sesión. |
+| `Scopes` | Permisos que puede pedir el cliente (`email`, `profile`, `users:read`, `users:write`). `openid` y `offline_access` siempre están disponibles. |
+
+> Todos los clientes son **públicos** (sin secreto) y usan Authorization Code + PKCE, que es lo correcto para una SPA.
+
+#### 5.3.4 `Seed` — datos iniciales
+
+En **cada arranque** la API revisa y crea solo lo que falta:
+
+1. Los clientes de `OpenIddict:Clients` (los crea o los actualiza).
+2. Los roles `User` y `Admin`.
+3. El **administrador inicial**, con los datos de `Seed:Admin`, **solo si todavía no existe ningún usuario con rol Admin**.
+
+| Opción | Qué hace |
+|---|---|
+| `Enabled` | `false` = no crear el administrador inicial. |
+| `Nombre`, `Apellido` | Datos personales del administrador. |
+| `NombreUsuario` | Nombre de usuario (debe cumplir `Identity:User:AllowedUserNameCharacters`). |
+| `Email` | Correo con el que iniciará sesión. Obligatorio. |
+| `Password` | Contraseña. Obligatoria y debe cumplir las reglas de `Identity:Password`. |
+
+Comportamiento:
+
+- Si ya hay un administrador, **no se crea otro** ni se modifica el existente. Cambiar `Seed:Admin:Password` después **no cambia** la contraseña del admin ya creado; para eso usa `POST /api/profile/change-password`.
+- Si el correo de `Seed:Admin:Email` ya pertenece a un usuario normal, se le asigna el rol `Admin`.
+- Si falta `Email`, `NombreUsuario` o `Password`, o la contraseña no cumple las reglas, **no se crea el admin** y se muestra el motivo en el log de la API. La API sigue arrancando.
+
+> 🔐 Pon credenciales reales en `Seed:Admin` mediante user-secrets o variables de entorno, no en el `appsettings.json` del repositorio.
+
+#### 5.3.5 `Chat` — chat en vivo
+
+| Opción | Defecto | Qué hace |
+|---|---|---|
+| `MinMillisecondsBetweenMessages` | `400` | Tiempo mínimo entre dos mensajes del mismo usuario (anti-spam). Si escribe más rápido recibe *"Estás enviando mensajes muy rápido"*. |
+| `MaxMessageLength` | `1000` | Largo máximo de un mensaje. Los más largos se descartan. |
+| `UseAutomaticProfanityDetector` | `true` | Usa el detector automático de malas palabras (varios idiomas). |
+| `BlockedWords` | `[]` | Palabras extra prohibidas. No distingue mayúsculas/minúsculas. |
+
+#### 5.3.6 `SignalR` — conexiones en tiempo real
+
+| Opción | Defecto | Qué hace |
+|---|---|---|
+| `KeepAliveIntervalSeconds` | `15` | Cada cuánto el servidor envía un "ping" a los clientes. |
+| `ClientTimeoutIntervalSeconds` | `30` | Si el cliente no responde en este tiempo, se considera desconectado. Debe ser al menos el doble de `KeepAliveIntervalSeconds`. |
+| `HandshakeTimeoutSeconds` | `15` | Tiempo máximo para establecer la conexión. |
+| `MaximumReceiveMessageSizeKb` | `32` | Tamaño máximo de un mensaje que envía el cliente. |
+| `EnableDetailedErrors` | solo en Development | `true` envía al cliente el detalle de los errores. No lo actives en producción. |
+
+#### 5.3.7 `Server` — límites del servidor
+
+| Opción | Defecto | Qué hace |
+|---|---|---|
+| `MaxConcurrentConnections` | `10000` | Conexiones HTTP simultáneas máximas. |
+| `MaxConcurrentUpgradedConnections` | `10000` | Conexiones WebSocket (SignalR) simultáneas máximas. |
+
+
+#### 5.3.8 `Maintenance` — tareas programadas
+
+| Opción | Defecto | Qué hace |
+|---|---|---|
+| `TokenCleanupCron` | `0 0 2 * * ?` | Cuándo se borran los tokens vencidos de OpenIddict. Formato cron de Quartz: `segundo minuto hora díaMes mes díaSemana`. Por defecto, todos los días a las 02:00. |
+| `TimeZone` | `America/La_Paz` | Zona horaria del cron. Acepta formato IANA (`America/La_Paz`) o Windows (`SA Western Standard Time`). |
 
 ---
 
@@ -582,21 +775,21 @@ docker compose down          # agrega -v para borrar también los datos
 
 - Coloca la API detrás de un proxy o servicio con **HTTPS** (Nginx, Caddy, Azure App Service, Render, Railway, etc.). Las cookies `Secure` y los logins de Google/Facebook necesitan HTTPS.
 - Registra la URL pública final en Google (`/signin-google`) y Facebook (`/signin-facebook`).
-- Si usas un proxy inverso, configura los encabezados `X-Forwarded-*` para que las redirecciones de OAuth usen `https`.
+- En producción deja `OpenIddict:RequireHttps` en `true`. Si el login falla con `ID2083` detrás de un proxy, ver [5.3.3](#533-openiddict--tokens-y-clientes).
 
 ---
 
 ## 9. Datos iniciales (seed)
 
-En cada arranque, `OpenIddictSedingWorker` crea (solo si no existen):
+En cada arranque, `OpenIddictSedingWorker` crea lo que falta. Todo se configura en `appsettings.json` (detalle en [5.3.4](#534-seed--datos-iniciales)):
 
-| Elemento | Valor |
+| Elemento | De dónde sale |
 |---|---|
-| Cliente OAuth | `react-client` (público, Authorization Code + PKCE + Refresh Token) |
-| Roles | `User`, `Admin` |
-| Usuario administrador | **Email:** `admin@gmail.com` · **Usuario:** `admin` · **Contraseña:** `Admin123#` |
+| Clientes OAuth (ej. `react-client`) | `OpenIddict:Clients`. Se crean o **actualizan** en cada arranque. |
+| Roles | `User` y `Admin` (fijos). |
+| Administrador inicial | `Seed:Admin`. Solo se crea si no existe ningún administrador. |
 
-> 🔐 **Cambia la contraseña del administrador** después del primer inicio de sesión (`POST /api/profile/change-password`).
+> 🔐 Usa una contraseña segura en `Seed:Admin:Password` y cámbiala tras el primer inicio de sesión (`POST /api/profile/change-password`).
 
 ---
 
@@ -640,7 +833,12 @@ Guías para el frontend en [`LosTiempos.Api/docs`](LosTiempos.Api/docs): chat e 
 
 | Síntoma | Causa probable | Solución |
 |---|---|---|
-| `InvalidOperationException: Falta configurar Frontend:BaseUrl` | Falta la clave | Configura `Frontend:BaseUrl` |
+| Log: `No hay clientes configurados en OpenIddict:Clients` | Falta la sección | Agrega al menos un cliente en `OpenIddict:Clients` |
+| OpenIddict: `The specified 'redirect_uri' is not valid for this client application` | La URL de retorno del frontend no está en `RedirectUris` | Agrégala en `OpenIddict:Clients` y reinicia la API |
+| Log: `No se pudo crear el administrador inicial` | `Seed:Admin` incompleto o la contraseña no cumple `Identity:Password` | Corrige los datos y reinicia la API |
+| OpenIddict: `This server only accepts HTTPS requests` (`ID2083`) | La API está detrás de un proxy HTTPS pero recibe HTTP | Pon `OpenIddict:RequireHttps` en `false` (solo pruebas) ([5.3.3](#533-openiddict--tokens-y-clientes)) |
+| Las cookies no se guardan en el navegador | `SameSite: "None"` con `Secure: false`, o la API se usa por HTTP | Usa HTTPS, o cambia `SameSite` a `Lax` para pruebas locales |
+| `Tu cuenta está bloqueada temporalmente…` | `Identity:Lockout:Enabled` activo y demasiados intentos fallidos | Espera `DurationMinutes` minutos |
 | `relation "AspNetRoles" does not exist` / `OpenIddictApplications` al arrancar | No se aplicaron migraciones | `dotnet ef database update ...` |
 | `No project was found` / `Unable to create a DbContext` con `dotnet ef` | Faltan `--project` / `--startup-project` | Usa los comandos de la [sección 6](#6-base-de-datos-migraciones-y-database-update) desde la raíz |
 | Google: `Error 400: redirect_uri_mismatch` | La URI registrada no coincide | Registra exactamente `https://<host>:<puerto>/signin-google` |
@@ -662,5 +860,6 @@ Guías para el frontend en [`LosTiempos.Api/docs`](LosTiempos.Api/docs): chat e 
   - Supabase: *Project Settings → Database → Reset database password*.
   - Google: *Credentials → (cliente) → Reset secret* y genera un nuevo Refresh Token.
   - Facebook: *App settings → Basic → App Secret → Reset*.
-- Cambia la contraseña del usuario `admin@gmail.com` creado por el seed.
+- Usa credenciales seguras en `Seed:Admin` (por user-secrets o variables de entorno) y cambia la contraseña del administrador tras el primer inicio de sesión.
+- En producción, endurece `Identity:Password` y activa `Identity:Lockout:Enabled`.
 - Activa `[Authorize(Roles = "Admin")]` en `POST /api/reel` antes de producción.

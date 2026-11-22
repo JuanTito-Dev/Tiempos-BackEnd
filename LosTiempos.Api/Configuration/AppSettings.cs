@@ -86,6 +86,12 @@ namespace LosTiempos.Api.Configuration
 
         public int AuthorizationCodeLifetimeMinutes { get; set; } = 5;
 
+        /// <summary>
+        /// true = OpenIddict solo acepta peticiones HTTPS (recomendado en producción).
+        /// false = también acepta HTTP (solo para pruebas, ej. servidor sin dominio).
+        /// </summary>
+        public bool RequireHttps { get; set; } = true;
+
         /// <summary>Aplicaciones (frontends) autorizadas a iniciar sesión.</summary>
         public List<OpenIddictClientSettings> Clients { get; set; } = new();
     }

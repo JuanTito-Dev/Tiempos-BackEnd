@@ -94,11 +94,19 @@ namespace LosTiempos.Api.Pages.Account
             return LocalRedirect(ReturnUrl ?? "/");
         }
 
-        public IActionResult OnPostExternalLogin(string provider)
+        public async Task<IActionResult> OnPostExternalLoginAsync(string provider)
         {
             if (provider is not (AuthProviders.Google or AuthProviders.Facebook))
             {
                 ModelState.AddModelError(string.Empty, "El proveedor de autenticación no es válido.");
+                return Page();
+            }
+
+            // El proveedor solo existe si sus claves están en appsettings.json.
+            var proveedores = await _manager.GetExternalAuthenticationSchemesAsync();
+            if (!proveedores.Any(p => p.Name == provider))
+            {
+                ModelState.AddModelError(string.Empty, $"El inicio de sesión con {provider} no está disponible en este momento.");
                 return Page();
             }
 

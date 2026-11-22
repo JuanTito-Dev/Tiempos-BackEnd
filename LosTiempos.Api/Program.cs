@@ -149,7 +149,7 @@ builder.Services.AddDbContext<AppDbContext>(opt =>
 
 builder.Services.AddDataProtection();
 
-builder.Services.AddAuthentication(opt =>
+var authBuilder = builder.Services.AddAuthentication(opt =>
 {
     opt.DefaultAuthenticateScheme = OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme;
     opt.DefaultChallengeScheme = OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme;
@@ -161,20 +161,35 @@ builder.Services.AddAuthentication(opt =>
 }).AddCookie(IdentityConstants.ExternalScheme, opt =>
 {
     AplicarCookie(opt, cookieSettings.External);
-}).AddGoogle(GoogleDefaults.AuthenticationScheme, opt =>
+});
+
+// Google y Facebook solo se registran si sus claves están configuradas.
+// Si faltan, la API funciona igual (solo se desactiva ese botón de login)
+// en lugar de responder 500 a todas las peticiones.
+var googleClientId = builder.Configuration["Authentication:Google:ClientId"];
+var googleClientSecret = builder.Configuration["Authentication:Google:ClientSecret"];
+var facebookAppId = builder.Configuration["Authentication:Facebook:AppId"];
+var facebookAppSecret = builder.Configuration["Authentication:Facebook:AppSecret"];
+
+var googleConfigurado = !string.IsNullOrWhiteSpace(googleClientId) && !string.IsNullOrWhiteSpace(googleClientSecret);
+var facebookConfigurado = !string.IsNullOrWhiteSpace(facebookAppId) && !string.IsNullOrWhiteSpace(facebookAppSecret);
+
+if (googleConfigurado) authBuilder.AddGoogle(GoogleDefaults.AuthenticationScheme, opt =>
 {
-    opt.ClientId = builder.Configuration["Authentication:Google:ClientId"] ?? string.Empty;
-    opt.ClientSecret = builder.Configuration["Authentication:Google:ClientSecret"] ?? string.Empty;
+    opt.ClientId = googleClientId!;
+    opt.ClientSecret = googleClientSecret!;
     opt.SignInScheme = IdentityConstants.ExternalScheme;
     opt.CallbackPath = "/signin-google";
     opt.Scope.Add("profile");
     opt.Scope.Add("email");
     opt.ClaimActions.MapJsonKey(System.Security.Claims.ClaimTypes.GivenName, "given_name");
     opt.ClaimActions.MapJsonKey(System.Security.Claims.ClaimTypes.Surname, "family_name");
-}).AddFacebook(FacebookDefaults.AuthenticationScheme, opt =>
+});
+
+if (facebookConfigurado) authBuilder.AddFacebook(FacebookDefaults.AuthenticationScheme, opt =>
 {
-    opt.AppId = builder.Configuration["Authentication:Facebook:AppId"] ?? string.Empty;
-    opt.AppSecret = builder.Configuration["Authentication:Facebook:AppSecret"] ?? string.Empty;
+    opt.AppId = facebookAppId!;
+    opt.AppSecret = facebookAppSecret!;
     opt.SignInScheme = IdentityConstants.ExternalScheme;
     opt.CallbackPath = "/signin-facebook";
     opt.Fields.Add("email");
@@ -253,9 +268,15 @@ builder.Services.AddOpenIddict().AddCore(opt =>
     opt.SetRefreshTokenLifetime(TimeSpan.FromDays(openIddictSettings.RefreshTokenLifetimeDays));
     opt.SetAuthorizationCodeLifetime(TimeSpan.FromMinutes(openIddictSettings.AuthorizationCodeLifetimeMinutes));
 
-    opt.UseAspNetCore()
+    var aspNetCore = opt.UseAspNetCore()
     .EnableAuthorizationEndpointPassthrough()
     .EnableUserInfoEndpointPassthrough();
+
+    // "OpenIddict:RequireHttps": false permite el login por HTTP (solo pruebas).
+    if (!openIddictSettings.RequireHttps)
+    {
+        aspNetCore.DisableTransportSecurityRequirement();
+    }
 
     // Nota: /connect/token y /connect/revocation NO tienen passthrough:
     // OpenIddict los maneja automáticamente sin ningún controller.
@@ -343,6 +364,13 @@ builder.Services.AddCors(opt =>
 
 
 var app = builder.Build();
+
+if (!googleConfigurado)
+    app.Logger.LogWarning("Login con Google DESACTIVADO: faltan Authentication:Google:ClientId / ClientSecret.");
+if (!facebookConfigurado)
+    app.Logger.LogWarning("Login con Facebook DESACTIVADO: faltan Authentication:Facebook:AppId / AppSecret.");
+if (!openIddictSettings.RequireHttps)
+    app.Logger.LogWarning("OpenIddict acepta peticiones HTTP (OpenIddict:RequireHttps = false). Úsalo solo para pruebas.");
 
 app.UseStaticFiles();
 
