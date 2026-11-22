@@ -26,5 +26,14 @@ namespace LosTiempos.Api.Handler
 
         public override IdentityError DuplicateUserName(string userName)
             => new() { Code = nameof(DuplicateUserName), Description = "El nombre de usuario ya está registrado." };
+
+        public override IdentityError PasswordRequiresUniqueChars(int uniqueChars)
+            => new() { Code = nameof(PasswordRequiresUniqueChars), Description = $"La contraseña debe tener al menos {uniqueChars} caracteres distintos." };
+
+        public override IdentityError InvalidUserName(string? userName)
+            => new() { Code = nameof(InvalidUserName), Description = "El nombre de usuario contiene caracteres no permitidos." };
+
+        public override IdentityError InvalidEmail(string? email)
+            => new() { Code = nameof(InvalidEmail), Description = "El correo electrónico no es válido." };
     }
 }

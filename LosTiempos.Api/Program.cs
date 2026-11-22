@@ -3,6 +3,7 @@ using Google.Apis.Auth.OAuth2.Flows;
 using Google.Apis.Auth.OAuth2.Responses;
 using Google.Apis.Services;
 using Google.Apis.YouTube.v3;
+using LosTiempos.Api.Configuration;
 using LosTiempos.Api.Handler;
 using LosTiempos.Api.Hubs;
 using LosTiempos.Api.Middleware;
@@ -20,6 +21,7 @@ using LosTiempos.Infrastructure.Services.ModelsServices;
 using LosTiempos.Infrastructure.Services.ReelServicios;
 using LosTiempos.Infrastructure.Services.ServicesWithOutInterface;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.Facebook;
 using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.AspNetCore.Authorization;
@@ -34,9 +36,28 @@ using OpenIddict.Quartz;
 using OpenIddict.Validation.AspNetCore;
 using Quartz;
 using Scalar.AspNetCore;
-using System.Reflection.Emit;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// =====================================================================
+// Lectura de la configuración (appsettings.json / user-secrets / env)
+// =====================================================================
+
+var identityLockout = builder.Configuration.GetSection(IdentityLockoutSettings.Section).Get<IdentityLockoutSettings>() ?? new IdentityLockoutSettings();
+var cookieSettings = builder.Configuration.GetSection(CookieSettings.Section).Get<CookieSettings>() ?? new CookieSettings();
+var openIddictSettings = builder.Configuration.GetSection(OpenIddictSettings.Section).Get<OpenIddictSettings>() ?? new OpenIddictSettings();
+var chatSettings = builder.Configuration.GetSection(ChatSettings.Section).Get<ChatSettings>() ?? new ChatSettings();
+var signalRSettings = builder.Configuration.GetSection(SignalRSettings.Section).Get<SignalRSettings>() ?? new SignalRSettings();
+var serverSettings = builder.Configuration.GetSection(ServerSettings.Section).Get<ServerSettings>() ?? new ServerSettings();
+var maintenanceSettings = builder.Configuration.GetSection(MaintenanceSettings.Section).Get<MaintenanceSettings>() ?? new MaintenanceSettings();
+
+// Disponibles por inyección de dependencias como IOptions<T>
+builder.Services.Configure<IdentityLockoutSettings>(builder.Configuration.GetSection(IdentityLockoutSettings.Section));
+builder.Services.Configure<CookieSettings>(builder.Configuration.GetSection(CookieSettings.Section));
+builder.Services.Configure<OpenIddictSettings>(builder.Configuration.GetSection(OpenIddictSettings.Section));
+builder.Services.Configure<SeedSettings>(builder.Configuration.GetSection(SeedSettings.Section));
+builder.Services.Configure<ChatSettings>(builder.Configuration.GetSection(ChatSettings.Section));
+builder.Services.Configure<YouTubeSettings>(builder.Configuration.GetSection(YouTubeSettings.Secction));
 
 builder.Services.AddControllers();
 
@@ -59,26 +80,14 @@ builder.Services.Configure<ApiBehaviorOptions>(opt =>
     };
 });
 
-//Configuracion de servicios de youTube
-builder.Services.Configure<YouTubeSettings>(opt =>
-    builder.Configuration.GetSection(YouTubeSettings.Secction));
+// =====================================================================
+// Quartz: limpieza diaria de tokens vencidos de OpenIddict
+// (horario y zona horaria en "Maintenance")
+// =====================================================================
 
-
-// 1. Obtener la zona horaria de Bolivia de forma compatible con Windows y Linux/Docker
-TimeZoneInfo boliviaTimeZone;
-try
-{
-    // Formato Linux / Docker / macOS
-    boliviaTimeZone = TimeZoneInfo.FindSystemTimeZoneById("America/La_Paz");
-}
-catch (TimeZoneNotFoundException)
-{
-    // Formato Windows Server
-    boliviaTimeZone = TimeZoneInfo.FindSystemTimeZoneById("SA Western Standard Time");
-}
+var maintenanceTimeZone = ObtenerZonaHoraria(maintenanceSettings.TimeZone);
 
 var openIddictJobKey = new JobKey("OpenIddictQuartzJob", "OpenIddict");
-// 1. Configurar Quartz.NET
 builder.Services.AddQuartz(options =>
 {
     options.UseSimpleTypeLoader();
@@ -87,11 +96,10 @@ builder.Services.AddQuartz(options =>
     // Registramos el Job nativo de OpenIddict
     options.AddJob<OpenIddictQuartzJob>(job => job.WithIdentity(openIddictJobKey));
 
-    // Asociamos el disparador a las 2:00 AM (Hora Bolivia)
     options.AddTrigger(trigger => trigger
         .WithIdentity("OpenIddictPruningTrigger", "OpenIddict")
         .ForJob(openIddictJobKey)
-        .WithCronSchedule("0 0 2 * * ?", c => c.InTimeZone(boliviaTimeZone)));
+        .WithCronSchedule(maintenanceSettings.TokenCleanupCron, c => c.InTimeZone(maintenanceTimeZone)));
 });
 
 // Registrar el servicio alojado de Quartz para que procese los Jobs
@@ -102,8 +110,7 @@ builder.Services.AddQuartzHostedService(options =>
 
 builder.Services.AddScoped<YouTubeService>(sp =>
 {
-    var settings = builder.Configuration.GetSection(YouTubeSettings.Secction)
-        .Get<YouTubeSettings>()!;
+    var settings = sp.GetRequiredService<IOptions<YouTubeSettings>>().Value;
 
     var TokenResponse = new TokenResponse
     {
@@ -136,7 +143,9 @@ builder.Services.AddDbContext<AppDbContext>(opt =>
     opt.UseOpenIddict();
 });
 
-//Servicios de identity configuracion
+// =====================================================================
+// Autenticación (cookies configuradas en "Cookies")
+// =====================================================================
 
 builder.Services.AddDataProtection();
 
@@ -148,17 +157,10 @@ builder.Services.AddAuthentication(opt =>
 }).AddCookie(IdentityConstants.ApplicationScheme, opt =>
 {
     opt.LoginPath = "/Account/Login";
-
-    opt.Cookie.SecurePolicy = CookieSecurePolicy.Always;
-
-    opt.Cookie.HttpOnly = true;
-
-    opt.Cookie.SameSite = SameSiteMode.None;
+    AplicarCookie(opt, cookieSettings.Login);
 }).AddCookie(IdentityConstants.ExternalScheme, opt =>
 {
-    opt.Cookie.SecurePolicy = CookieSecurePolicy.Always;
-    opt.Cookie.HttpOnly = true;
-    opt.Cookie.SameSite = SameSiteMode.Lax;
+    AplicarCookie(opt, cookieSettings.External);
 }).AddGoogle(GoogleDefaults.AuthenticationScheme, opt =>
 {
     opt.ClientId = builder.Configuration["Authentication:Google:ClientId"] ?? string.Empty;
@@ -184,15 +186,18 @@ builder.Services.AddAuthentication(opt =>
     opt.ClaimActions.MapJsonKey(System.Security.Claims.ClaimTypes.Email, "email");
 });
 
+// =====================================================================
+// Identity (reglas de contraseña, usuario y bloqueo en "Identity")
+// =====================================================================
+
 builder.Services.AddIdentityCore<Usuario>(options =>
 {
-    options.Password.RequireNonAlphanumeric = false;
-    options.Password.RequiredLength = 5;
-    options.Password.RequireDigit = false;
-    options.Password.RequireLowercase = false;
-    options.Password.RequireUppercase = false;
-    options.User.RequireUniqueEmail = true;
-    options.Lockout.AllowedForNewUsers = false;
+    // Enlaza Identity:Password, Identity:User, Identity:SignIn e
+    // Identity:Lockout:MaxFailedAccessAttempts con IdentityOptions.
+    builder.Configuration.GetSection("Identity").Bind(options);
+
+    options.Lockout.AllowedForNewUsers = identityLockout.Enabled;
+    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(identityLockout.DurationMinutes);
 }).AddRoles<IdentityRole<Guid>>()
 .AddEntityFrameworkStores<AppDbContext>()
 .AddSignInManager()
@@ -207,8 +212,22 @@ builder.Services.AddAuthorization(opt =>
         .Build();
 });
 
-//////////////////////
-///Configuracion OpenIddict 
+// =====================================================================
+// OpenIddict (duración de tokens y clientes en "OpenIddict")
+// =====================================================================
+
+// Scopes registrados en el servidor = estándar + todos los que usen los clientes
+var scopesRegistrados = new[]
+    {
+        OpenIddictConstants.Scopes.OpenId,
+        OpenIddictConstants.Scopes.Profile,
+        OpenIddictConstants.Scopes.Email,
+        OpenIddictConstants.Scopes.OfflineAccess
+    }
+    .Concat(openIddictSettings.Clients.SelectMany(c => c.Scopes))
+    .Where(s => !string.IsNullOrWhiteSpace(s))
+    .Distinct(StringComparer.Ordinal)
+    .ToArray();
 
 builder.Services.AddOpenIddict().AddCore(opt =>
 {
@@ -219,8 +238,6 @@ builder.Services.AddOpenIddict().AddCore(opt =>
 
 }).AddServer(opt =>
 {
-
-
     opt.SetAuthorizationEndpointUris("connect/authorize")
     .SetTokenEndpointUris("connect/token")
     .SetRevocationEndpointUris("connect/revocation");
@@ -230,22 +247,18 @@ builder.Services.AddOpenIddict().AddCore(opt =>
 
     opt.RequireProofKeyForCodeExchange();
 
-    opt.RegisterScopes(
-        OpenIddictConstants.Scopes.OpenId,
-        OpenIddictConstants.Scopes.Profile,
-        OpenIddictConstants.Scopes.Email,
-        OpenIddictConstants.Scopes.OfflineAccess,
-        "users:read",
-        "users:write"
-        );
+    opt.RegisterScopes(scopesRegistrados);
+
+    opt.SetAccessTokenLifetime(TimeSpan.FromMinutes(openIddictSettings.AccessTokenLifetimeMinutes));
+    opt.SetRefreshTokenLifetime(TimeSpan.FromDays(openIddictSettings.RefreshTokenLifetimeDays));
+    opt.SetAuthorizationCodeLifetime(TimeSpan.FromMinutes(openIddictSettings.AuthorizationCodeLifetimeMinutes));
 
     opt.UseAspNetCore()
     .EnableAuthorizationEndpointPassthrough()
     .EnableUserInfoEndpointPassthrough();
 
-    // Nota: /connect/token y /connect/revocation NO tienen
-    // passthrough � OpenIddict los maneja autom�ticamente sin
-    // necesitar ning�n controller nuestro para ellos.
+    // Nota: /connect/token y /connect/revocation NO tienen passthrough:
+    // OpenIddict los maneja automáticamente sin ningún controller.
 
     opt.AddEphemeralEncryptionKey()
         .AddEphemeralSigningKey();
@@ -260,27 +273,24 @@ builder.Services.AddSingleton<LiveHubStatistics>();
 builder.Services.AddSingleton<ILiveConnectionStatistics>(services => services.GetRequiredService<LiveHubStatistics>());
 builder.Services.AddHostedService<LiveHubHistoryWorker>();
 
-//Configuracion de SignalR
+// =====================================================================
+// SignalR (tiempos y tamaños en "SignalR")
+// =====================================================================
 
 builder.Services.AddSignalR(x =>
 {
-    x.KeepAliveInterval = TimeSpan.FromSeconds(15);
-    x.ClientTimeoutInterval = TimeSpan.FromSeconds(30);
-    x.HandshakeTimeout = TimeSpan.FromSeconds(15);
-    x.MaximumReceiveMessageSize = 32 * 1024; // 32 KB
-    x.EnableDetailedErrors = builder.Environment.IsDevelopment();
-
+    x.KeepAliveInterval = TimeSpan.FromSeconds(signalRSettings.KeepAliveIntervalSeconds);
+    x.ClientTimeoutInterval = TimeSpan.FromSeconds(signalRSettings.ClientTimeoutIntervalSeconds);
+    x.HandshakeTimeout = TimeSpan.FromSeconds(signalRSettings.HandshakeTimeoutSeconds);
+    x.MaximumReceiveMessageSize = signalRSettings.MaximumReceiveMessageSizeKb * 1024L;
+    x.EnableDetailedErrors = signalRSettings.EnableDetailedErrors ?? builder.Environment.IsDevelopment();
 });
-
-
-
-
-////////////////////
 
 //Configuracion Scalar
 builder.Services.AddOpenApi();
 builder.Services.AddHttpContextAccessor();
 
+// Siembra de datos: clientes OpenIddict, roles y administrador ("OpenIddict:Clients" y "Seed")
 builder.Services.AddHostedService<OpenIddictSedingWorker>();
 
 
@@ -298,26 +308,26 @@ builder.Services.AddExceptionHandler<GlobalHandler>();
 builder.Services.AddScoped<IServiceCrearNoticia, ServiceCrearNoticia>();
 builder.Services.AddScoped<IServicesYoutubeStreaming, ServicesYoutubeStreaming>();
 builder.Services.AddScoped<IEstadoTransmisionService, EstadoTransmisionService>();
-builder.Services.AddSingleton<IChatModerationService, ChatModerationService>();
+builder.Services.AddSingleton<IChatModerationService>(_ =>
+    new ChatModerationService(chatSettings.BlockedWords, chatSettings.UseAutomaticProfanityDetector));
 builder.Services.AddSingleton<IChatUserBlockService, ChatUserBlockService>();
 builder.Services.AddScoped<IServiceCrearReel, ServiceCrearReel>();
 
-builder.Services.AddHealthChecks();
-
+// Límites del servidor ("Server")
 builder.WebHost.ConfigureKestrel(options =>
 {
-    options.Limits.MaxConcurrentConnections = 10000;
-    options.Limits.MaxConcurrentUpgradedConnections = 10000;
+    options.Limits.MaxConcurrentConnections = serverSettings.MaxConcurrentConnections;
+    options.Limits.MaxConcurrentUpgradedConnections = serverSettings.MaxConcurrentUpgradedConnections;
 });
 
 builder.Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>();
 
-//////////////////
-///
-//Configuracion cors
+// =====================================================================
+// CORS ("Cors:Origin")
+// =====================================================================
 
-var origin = builder.Configuration.GetSection("Cors:Origin").Get<string[]>() ?? []; 
+var origin = builder.Configuration.GetSection("Cors:Origin").Get<string[]>() ?? [];
 builder.Services.AddCors(opt =>
 {
     opt.AddPolicy("CorsPoliticy", policy =>
@@ -327,7 +337,7 @@ builder.Services.AddCors(opt =>
         .AllowAnyMethod()
         .AllowCredentials();
     });
-});     
+});
 
 
 
@@ -339,7 +349,7 @@ app.UseStaticFiles();
 app.UseExceptionHandler(_ => { });
 
 
-app.UseHttpsRedirection();      
+app.UseHttpsRedirection();
 
 app.UseCors("CorsPoliticy");
 
@@ -366,4 +376,45 @@ app.MapHealthChecks("/health");
 app.MapRazorPages();
 
 app.Run();
-                
+
+// =====================================================================
+// Funciones auxiliares
+// =====================================================================
+
+// Aplica la configuración de "Cookies:<nombre>" a una cookie de autenticación.
+static void AplicarCookie(CookieAuthenticationOptions opt, CookieConfig config)
+{
+    opt.Cookie.HttpOnly = config.HttpOnly;
+    opt.Cookie.SecurePolicy = config.Secure ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
+    opt.Cookie.SameSite = config.SameSite;
+    opt.Cookie.Path = config.Path;
+
+    if (!string.IsNullOrWhiteSpace(config.Domain))
+    {
+        opt.Cookie.Domain = config.Domain;
+    }
+
+    if (config.ExpirationDays is double dias && dias > 0)
+    {
+        opt.ExpireTimeSpan = TimeSpan.FromDays(dias);
+    }
+}
+
+// Busca la zona horaria aceptando el formato IANA (Linux/Docker) o Windows.
+static TimeZoneInfo ObtenerZonaHoraria(string id)
+{
+    try
+    {
+        return TimeZoneInfo.FindSystemTimeZoneById(id);
+    }
+    catch (TimeZoneNotFoundException)
+    {
+        if (TimeZoneInfo.TryConvertIanaIdToWindowsId(id, out var windowsId))
+            return TimeZoneInfo.FindSystemTimeZoneById(windowsId);
+
+        if (TimeZoneInfo.TryConvertWindowsIdToIanaId(id, out var ianaId))
+            return TimeZoneInfo.FindSystemTimeZoneById(ianaId);
+
+        throw new InvalidOperationException($"La zona horaria '{id}' configurada en Maintenance:TimeZone no existe.");
+    }
+}

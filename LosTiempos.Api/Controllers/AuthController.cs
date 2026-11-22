@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Mvc;
 using OpenIddict.Abstractions;
 using static System.Runtime.InteropServices.JavaScript.JSType;
 using OpenIddict.EntityFrameworkCore.Models;
+using LosTiempos.Api.Configuration;
+using Microsoft.Extensions.Options;
 
 namespace LosTiempos.Api.Controllers
 {
@@ -17,14 +19,35 @@ namespace LosTiempos.Api.Controllers
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IConfiguration _configuration;
         private readonly IOpenIddictTokenManager _tokenManager;
+        private readonly CookieSettings _cookies;
+        private readonly OpenIddictSettings _openIddict;
         public AuthController(IHttpClientFactory httpClientFactory,
-            IConfiguration configuration, IOpenIddictTokenManager _tokenManager
+            IConfiguration configuration, IOpenIddictTokenManager _tokenManager,
+            IOptions<CookieSettings> cookies, IOptions<OpenIddictSettings> openIddict
             )
         {
             _httpClientFactory = httpClientFactory;
             _configuration = configuration;
             this._tokenManager = _tokenManager;
+            _cookies = cookies.Value;
+            _openIddict = openIddict.Value;
         }
+
+        // Las opciones de las cookies (HttpOnly, Secure, SameSite, Path, Domain)
+        // se leen de la sección "Cookies" de appsettings.json.
+        private void GuardarRefreshToken(string refreshToken) =>
+            Response.Cookies.Append(EnumCookies.refreshToken, refreshToken,
+                _cookies.RefreshToken.ToCookieOptions(DateTimeOffset.UtcNow.AddDays(_openIddict.RefreshTokenLifetimeDays)));
+
+        private void GuardarAccessToken(string accessToken, int expiresInSeconds) =>
+            Response.Cookies.Append(EnumCookies.accessToken, accessToken,
+                _cookies.AccessToken.ToCookieOptions(DateTimeOffset.UtcNow.AddSeconds(expiresInSeconds)));
+
+        private void BorrarRefreshToken() =>
+            Response.Cookies.Delete(EnumCookies.refreshToken, _cookies.RefreshToken.ToCookieOptions());
+
+        private void BorrarAccessToken() =>
+            Response.Cookies.Delete(EnumCookies.accessToken, _cookies.AccessToken.ToCookieOptions());
         public record ExchangeRequest(string Code, string CodeVerifier, string RedirectUri, string ClientId);
 
         [HttpPost("exchange")]
@@ -67,24 +90,10 @@ namespace LosTiempos.Api.Controllers
             // directamente como cookie HttpOnly en la respuesta.
             if (tokenResult.refresh_token is not null)
             {
-                Response.Cookies.Append(EnumCookies.refreshToken, tokenResult.refresh_token, new CookieOptions
-                {
-                    HttpOnly = true,          // JS no puede leerla, ni el tuyo ni un XSS.
-                    Secure = true,            // Solo viaja por HTTPS.
-                    SameSite = SameSiteMode.None, // Mismo origen: la más restrictiva posible.
-                    Expires = DateTimeOffset.UtcNow.AddDays(14),
-                    Path = "/api/auth"        // Solo se envía a endpoints de auth, no a toda la API.
-                });
+                GuardarRefreshToken(tokenResult.refresh_token);
             }
 
-            Response.Cookies.Append(EnumCookies.accessToken, tokenResult.access_token, new CookieOptions
-            {
-                HttpOnly = true,
-                Secure = true,
-                SameSite = SameSiteMode.None,
-                Expires = DateTimeOffset.UtcNow.AddSeconds(tokenResult.expires_in),
-                Path = "/"
-            });
+            GuardarAccessToken(tokenResult.access_token, tokenResult.expires_in);
 
 
 
@@ -122,7 +131,7 @@ namespace LosTiempos.Api.Controllers
             {
                 // Refresh token inválido/expirado/revocado → borramos la
                 // cookie inútil y forzamos re-login real.
-                Response.Cookies.Delete(EnumCookies.refreshToken);
+                BorrarRefreshToken();
                 return Unauthorized(new { error = "Sesión expirada." });
             }
 
@@ -138,26 +147,12 @@ namespace LosTiempos.Api.Controllers
             // la reutilización y puede revocar toda la cadena de tokens.
             if (tokenResult?.refresh_token is not null)
             {
-                Response.Cookies.Append(EnumCookies.refreshToken, tokenResult.refresh_token, new CookieOptions
-                {
-                    HttpOnly = true,    
-                    Secure = true,
-                    SameSite = SameSiteMode.None,
-                    Expires = DateTimeOffset.UtcNow.AddDays(14),
-                    Path = "/api/auth"
-                });
+                GuardarRefreshToken(tokenResult.refresh_token);
             }
 
             if (tokenResult?.access_token is not null)
             {
-                Response.Cookies.Append(EnumCookies.accessToken, tokenResult.access_token, new CookieOptions
-                {
-                    HttpOnly = true,
-                    Secure = true,
-                    SameSite = SameSiteMode.None,
-                    Expires = DateTimeOffset.UtcNow.AddSeconds(tokenResult.expires_in),
-                    Path = "/"
-                });
+                GuardarAccessToken(tokenResult.access_token, tokenResult.expires_in);
             }
 
             return Ok(new { message = "Sesión renovada." });
@@ -203,19 +198,8 @@ namespace LosTiempos.Api.Controllers
             }
 
             // Limpieza de cookies en el cliente
-            Response.Cookies.Delete(EnumCookies.refreshToken, new CookieOptions
-            {
-                Path = "/api/auth",
-                Secure = true,
-                SameSite = SameSiteMode.None
-            });
-
-            Response.Cookies.Delete(EnumCookies.accessToken, new CookieOptions
-            {
-                Path = "/",
-                Secure = true,
-                SameSite = SameSiteMode.None
-            });
+            BorrarRefreshToken();
+            BorrarAccessToken();
 
             await HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
 

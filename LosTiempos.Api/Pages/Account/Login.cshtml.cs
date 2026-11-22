@@ -1,9 +1,11 @@
-﻿using LosTiempos.Application.IRepositorio;
+﻿using LosTiempos.Api.Configuration;
+using LosTiempos.Application.IRepositorio;
 using LosTiempos.Domain.Entidades.Identity;
 using LosTiempos.Domain.TiposDatos;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Extensions.Options;
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 
@@ -14,9 +16,11 @@ namespace LosTiempos.Api.Pages.Account
         private readonly SignInManager<Usuario> _manager;
         private readonly UserManager<Usuario> _usermanager;
         private readonly IUsuarioRepositorio _usuarios;
+        private readonly IdentityLockoutSettings _lockout;
 
-        public Login(SignInManager<Usuario> _manager, UserManager<Usuario> usuario, IUsuarioRepositorio usuarios)
+        public Login(SignInManager<Usuario> _manager, UserManager<Usuario> usuario, IUsuarioRepositorio usuarios, IOptions<IdentityLockoutSettings> lockout)
         {
+            _lockout = lockout.Value;
             this._manager = _manager;
             _usermanager = usuario;
             _usuarios = usuarios;
@@ -66,7 +70,20 @@ namespace LosTiempos.Api.Pages.Account
                 return Page();
             }
 
-            var result = await _manager.PasswordSignInAsync(usuario, Input.Password, isPersistent: false, lockoutOnFailure: false);
+            // Bloqueo por intentos fallidos (Identity:Lockout en appsettings.json).
+            // Las cuentas creadas antes de activar el bloqueo se habilitan aquí.
+            if (_lockout.Enabled && !usuario.LockoutEnabled)
+            {
+                await _usermanager.SetLockoutEnabledAsync(usuario, true);
+            }
+
+            var result = await _manager.PasswordSignInAsync(usuario, Input.Password, isPersistent: false, lockoutOnFailure: _lockout.Enabled);
+
+            if (result.IsLockedOut)
+            {
+                ModelState.AddModelError("Input.Password", "Tu cuenta está bloqueada temporalmente por demasiados intentos fallidos. Inténtalo de nuevo más tarde.");
+                return Page();
+            }
 
             if (!result.Succeeded)
             {

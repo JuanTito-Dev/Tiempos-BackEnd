@@ -1,3 +1,4 @@
+using LosTiempos.Api.Configuration;
 using LosTiempos.Application.Dtos.ChatMessageDtos;
 using LosTiempos.Application.IRepositorio;
 using LosTiempos.Application.IServices;
@@ -5,6 +6,7 @@ using LosTiempos.Domain.Entidades;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -27,10 +29,11 @@ namespace LosTiempos.Infrastructure.Services.ServicesWithOutInterface
         private readonly IChatUserBlockService _chatUserBlockService;
 
         private static readonly ConcurrentDictionary<string, DateTime> _lastMessageTime = new ConcurrentDictionary<string, DateTime>();
-        private const int Milisegundos = 400;
+        private readonly ChatSettings _chat;
 
-        public ChatHub(MessageQueueService messageQueueService, ILogger<ChatHub> logger, IStreamYtRepositorio _stream, IEstadoTransmisionService estadoTransmision, ILiveConnectionStatistics liveConnectionStatistics, IChatModerationService chatModerationService, IChatUserBlockService chatUserBlockService)
+        public ChatHub(MessageQueueService messageQueueService, ILogger<ChatHub> logger, IStreamYtRepositorio _stream, IEstadoTransmisionService estadoTransmision, ILiveConnectionStatistics liveConnectionStatistics, IChatModerationService chatModerationService, IChatUserBlockService chatUserBlockService, IOptions<ChatSettings> chatOptions)
         {
+            _chat = chatOptions.Value;
             _messageQueueService = messageQueueService;
             _logger = logger;
             this._stream = _stream;
@@ -71,7 +74,7 @@ namespace LosTiempos.Infrastructure.Services.ServicesWithOutInterface
 
 
 
-                if (string.IsNullOrEmpty(message) || message.Length > 1000)
+                if (string.IsNullOrEmpty(message) || message.Length > _chat.MaxMessageLength)
                 {
                     //await Clients.Caller.SendAsync("Message", "Mensaje inválido (máx. 1000 caracteres)");
                     return;
@@ -87,7 +90,7 @@ namespace LosTiempos.Infrastructure.Services.ServicesWithOutInterface
 
                 var now = DateTime.UtcNow;
 
-                if (_lastMessageTime.TryGetValue(userId, out var lasttime) && (now - lasttime).TotalMilliseconds < Milisegundos)
+                if (_lastMessageTime.TryGetValue(userId, out var lasttime) && (now - lasttime).TotalMilliseconds < _chat.MinMillisecondsBetweenMessages)
                 {
                     await Clients.Caller.SendAsync("Message", "Estás enviando mensajes muy rápido");
                     return;
