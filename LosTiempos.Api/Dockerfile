@@ -7,6 +7,10 @@ WORKDIR /app
 EXPOSE 8080
 EXPOSE 8081
 
+# Necesario detrás de nginx: respeta X-Forwarded-Proto/Host para que Request.Scheme sea https
+# (sin esto, el login falla: /api/auth/exchange llama a http://.../connect/token y nginx responde 301)
+ENV ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
+
 
 # Esta fase se usa para compilar el proyecto de servicio
 FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
